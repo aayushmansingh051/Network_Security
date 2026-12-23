@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+Artifacts/
+Network_Data/
+valid_data/
+logs/
+*.csv
