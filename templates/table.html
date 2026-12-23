@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prediction Results</title>
+  <style>
+    body {
+      background: #0b0f19;
+      color: #f3f4f6;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 32px 20px;
+      margin: 0;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 1.5rem; margin: 0; }
+    .actions a {
+      text-decoration: none;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-left: 8px;
+    }
+    .btn-back { background: #1f2937; color: #f3f4f6; border: 1px solid #374151; }
+    .btn-dl { background: #3b82f6; color: #fff; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .stat-card {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 10px;
+      padding: 16px 20px;
+    }
+    .stat-label { font-size: 0.8rem; color: #9ca3af; margin-bottom: 4px; }
+    .stat-value { font-size: 1.6rem; font-weight: 700; }
+    .safe { color: #10b981; }
+    .phish { color: #ef4444; }
+    .table-wrap {
+      overflow-x: auto;
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 12px;
+      padding: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #1f2937;
+      text-align: center;
+    }
+    th {
+      background: #1f2937;
+      color: #93c5fd;
+      position: sticky;
+      top: 0;
+    }
+    tr:hover { background: rgba(59, 130, 246, 0.08); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Prediction Results</h1>
+    <div class="actions">
+      <a href="/" class="btn-back">← Back to Home</a>
+      <a href="/download" class="btn-dl">Download output.csv</a>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-label">Total Rows Analyzed</div>
+      <div class="stat-value">{{ total_rows }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Legitimate (1)</div>
+      <div class="stat-value safe">{{ safe_count }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Phishing (0)</div>
+      <div class="stat-value phish">{{ phishing_count }}</div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    {{ table | safe }}
+  </div>
+</body>
+</html>

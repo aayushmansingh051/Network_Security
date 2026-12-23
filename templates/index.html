@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phishing Website Detector</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #111827;
+      --surface: #0d1321;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 20px;
+    }
+
+    .container { width: 100%; max-width: 960px; }
+
+    header { text-align: center; margin-bottom: 32px; }
+    header h1 { font-size: 2.2rem; font-weight: 700; margin-bottom: 10px; letter-spacing: -0.02em; }
+    header p { color: var(--muted); font-size: 1.02rem; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .url-form { display: flex; gap: 12px; flex-wrap: wrap; }
+    .url-input {
+      flex: 1;
+      min-width: 260px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 1px solid #374151;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .url-input:focus { border-color: var(--accent); }
+
+    .btn-primary {
+      padding: 14px 28px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .examples {
+      margin-top: 14px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      background: #1f2937;
+      border: 1px solid #374151;
+      color: #d1d5db;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .chip:hover { border-color: var(--accent); color: #fff; }
+
+    .status-err {
+      display: none;
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: var(--danger);
+      font-size: 0.92rem;
+    }
+
+    /* Results */
+    .result-dashboard { display: none; margin-top: 28px; }
+
+    .verdict-banner {
+      padding: 20px 22px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      margin-bottom: 20px;
+    }
+    .verdict-banner.safe { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.08); }
+    .verdict-banner.risk { border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.08); }
+
+    .verdict-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .verdict-title { font-size: 1.35rem; font-weight: 700; }
+    .verdict-title.safe { color: var(--success); }
+    .verdict-title.risk { color: var(--danger); }
+    .verdict-domain { font-size: 0.92rem; color: var(--muted); font-family: monospace; }
+    .verdict-summary { font-size: 0.95rem; color: var(--text); line-height: 1.5; margin-bottom: 14px; }
+
+    .progress-wrap {
+      background: #1f2937;
+      border-radius: 999px;
+      height: 10px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .progress-bar { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+    .progress-bar.safe { background: var(--success); }
+    .progress-bar.risk { background: var(--danger); }
+    .progress-meta { display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--muted); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    @media (max-width: 640px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+    }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    .kpi-value { font-size: 1.5rem; font-weight: 700; }
+    .c-safe { color: var(--success); }
+    .c-warn { color: var(--warn); }
+    .c-risk { color: var(--danger); }
+
+    .section-title { font-size: 1rem; font-weight: 600; margin: 18px 0 10px; color: #e5e7eb; }
+
+    .signal-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .signal-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.84rem;
+    }
+    .signal-title { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; }
+    .tag { font-size: 0.7rem; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; font-weight: 600; }
+    .tag.safe { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+    .tag.warn { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
+    .tag.risk { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+    .signal-detail { color: var(--muted); line-height: 1.4; }
+
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #1f2937; color: #93c5fd; position: sticky; top: 0; }
+    tr:hover { background: rgba(59, 130, 246, 0.06); }
+
+    .note { margin-top: 12px; font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+
+    footer {
+      margin-top: 22px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    footer a { color: var(--accent); text-decoration: none; margin: 0 8px; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Phishing Website Detector</h1>
+      <p>Paste any website URL below to instantly check if it is genuine or suspicious.</p>
+    </header>
+
+    <div class="card">
+      <form class="url-form" onsubmit="checkUrl(event)">
+        <input
+          type="text"
+          id="urlInput"
+          class="url-input"
+          placeholder="Paste a website link (e.g., https://google.com)"
+          required
+        />
+        <button type="submit" class="btn-primary" id="scanBtn">Check Website</button>
+      </form>
+
+      <div class="examples">
+        <span>Try:</span>
+        <span class="chip" onclick="testUrl('https://google.com')">https://google.com</span>
+        <span class="chip" onclick="testUrl('https://github.com')">https://github.com</span>
+        <span class="chip" onclick="testUrl('http://192.168.1.1/login-verify')">http://192.168.1.1/login-verify</span>
+        <span class="chip" onclick="testUrl('http://bit.ly/free-reward')">http://bit.ly/free-reward</span>
+      </div>
+
+      <div id="urlError" class="status-err"></div>
+
+      <div id="resultDashboard" class="result-dashboard">
+        <div id="verdictBanner" class="verdict-banner">
+          <div class="verdict-top">
+            <div id="verdictTitle" class="verdict-title"></div>
+            <div id="verdictDomain" class="verdict-domain"></div>
+          </div>
+          <div id="verdictSummary" class="verdict-summary"></div>
+          <div class="progress-wrap">
+            <div id="trustBar" class="progress-bar" style="width: 0%;"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="trustText"></span>
+            <span id="confidenceText"></span>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Total Checks</div>
+            <div id="kpiTotal" class="kpi-value">30</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Safe / Passed (1)</div>
+            <div id="kpiSafe" class="kpi-value c-safe">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Neutral (0)</div>
+            <div id="kpiNeutral" class="kpi-value c-warn">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Risk Flags (-1)</div>
+            <div id="kpiRisk" class="kpi-value c-risk">0</div>
+          </div>
+        </div>
+
+        <div class="section-title">Key Live Security Signals</div>
+        <div id="signalList" class="signal-list"></div>
+
+        <div class="section-title">All 30 Model Feature Matching Results</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Security Feature</th>
+                <th>Feature Key</th>
+                <th>Score</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="featureTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="note">
+          Note: Live checks evaluate SSL/TLS, DNS resolution, URL structure, and suspicious patterns directly. External reputation metrics (like PageRank and web traffic) default to neutral (0) when third-party APIs are unavailable.
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <a href="/docs" target="_blank">API Docs</a> ·
+      <a href="/health" target="_blank">Health Status</a>
+    </footer>
+  </div>
+
+  <script>
+    function testUrl(sample) {
+      document.getElementById('urlInput').value = sample;
+      document.getElementById('scanBtn').click();
+    }
+
+    async function checkUrl(e) {
+      e.preventDefault();
+      const url = document.getElementById('urlInput').value.trim();
+      const scanBtn = document.getElementById('scanBtn');
+      const errBox = document.getElementById('urlError');
+      const dashboard = document.getElementById('resultDashboard');
+
+      scanBtn.disabled = true;
+      scanBtn.textContent = 'Checking...';
+      errBox.style.display = 'none';
+      dashboard.style.display = 'none';
+
+      const formData = new FormData();
+      formData.append('url', url);
+
+      try {
+        const res = await fetch('/predict-url', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) {
+          errBox.textContent = data.detail || 'Could not analyze this URL.';
+          errBox.style.display = 'block';
+          return;
+        }
+
+        const cls = data.is_genuine ? 'safe' : 'risk';
+        document.getElementById('verdictBanner').className = `verdict-banner ${cls}`;
+        document.getElementById('verdictTitle').className = `verdict-title ${cls}`;
+        document.getElementById('verdictTitle').textContent = data.verdict;
+        document.getElementById('verdictDomain').textContent = data.domain;
+        document.getElementById('verdictSummary').textContent = data.summary;
+
+        const trustBar = document.getElementById('trustBar');
+        trustBar.className = `progress-bar ${cls}`;
+        trustBar.style.width = `${data.trust_score}%`;
+        document.getElementById('trustText').textContent = `Trust Score: ${data.trust_score}%`;
+        document.getElementById('confidenceText').textContent =
+          data.confidence !== null ? `Model Confidence: ${data.confidence}%` : '';
+
+        document.getElementById('kpiTotal').textContent = data.counts.total;
+        document.getElementById('kpiSafe').textContent = data.counts.safe;
+        document.getElementById('kpiNeutral').textContent = data.counts.neutral;
+        document.getElementById('kpiRisk').textContent = data.counts.risk;
+
+        document.getElementById('signalList').innerHTML = data.signals.map(s => `
+          <div class="signal-item">
+            <div class="signal-title">
+              <span>${s.name}</span>
+              <span class="tag ${s.status}">${s.status}</span>
+            </div>
+            <div class="signal-detail">${s.detail}</div>
+          </div>
+        `).join('');
+
+        document.getElementById('featureTableBody').innerHTML = data.all_features.map((f, idx) => `
+          <tr>
+            <td>${idx + 1}</td>
+            <td><strong>${f.name}</strong></td>
+            <td style="color:#9ca3af;"><code>${f.key}</code></td>
+            <td>${f.value}</td>
+            <td><span class="tag ${f.status}">${f.meaning}</span></td>
+          </tr>
+        `).join('');
+
+        dashboard.style.display = 'block';
+      } catch (err) {
+        errBox.textContent = 'Request failed: ' + err.message;
+        errBox.style.display = 'block';
+      } finally {
+        scanBtn.disabled = false;
+        scanBtn.textContent = 'Check Website';
+      }
+    }
+  </script>
+</body>
+</html>
