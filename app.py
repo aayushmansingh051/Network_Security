@@ -19,7 +19,7 @@ load_dotenv()
 
 app = FastAPI(
     title="Network Security — Phishing Detection",
-    description="Real-time URL phishing analysis and batch CSV prediction API (Local Mode).",
+    description="Real-time URL phishing analysis and batch CSV prediction API.",
     version="1.0.0",
 )
 
@@ -34,6 +34,7 @@ app.add_middleware(
 templates = Jinja2Templates(directory="./templates")
 
 MODEL_CACHE = {"network_model": None}
+OUTPUT_CSV_PATH = "/tmp/output.csv"
 
 FEATURE_LABELS = {
     "having_IP_Address": "IP Address in URL",
@@ -80,7 +81,7 @@ def get_network_model() -> NetworkModel:
 @app.get("/health", tags=["system"])
 async def health_check():
     model_ready = os.path.exists("final_model/model.pkl") and os.path.exists("final_model/preprocessor.pkl")
-    return {"status": "ok", "mode": "local", "model_ready": model_ready}
+    return {"status": "ok", "mode": "production", "model_ready": model_ready}
 
 
 @app.get("/", tags=["website"])
@@ -91,7 +92,7 @@ async def index(request: Request):
 @app.get("/train", tags=["pipeline"])
 async def train_route():
     return Response(
-        "Running in local mode using pre-trained artifacts in final_model/. "
+        "Running in production mode using pre-trained artifacts in final_model/. "
         "No MongoDB connection is required."
     )
 
@@ -210,8 +211,7 @@ async def predict_route(request: Request, file: UploadFile = File(...)):
         y_pred = network_model.predict(df[FEATURE_COLUMNS])
         df["predicted_column"] = y_pred
 
-        os.makedirs("prediction_output", exist_ok=True)
-        df.to_csv("prediction_output/output.csv", index=False)
+        df.to_csv(OUTPUT_CSV_PATH, index=False)
 
         total_rows = len(df)
         phishing_count = int((df["predicted_column"] == 0).sum())
@@ -236,13 +236,12 @@ async def predict_route(request: Request, file: UploadFile = File(...)):
 
 @app.get("/download", tags=["prediction"])
 async def download_output():
-    path = "prediction_output/output.csv"
-    if not os.path.exists(path):
+    if not os.path.exists(OUTPUT_CSV_PATH):
         raise HTTPException(status_code=404, detail="No prediction output found yet. Run a batch prediction first.")
-    return FileResponse(path=path, filename="output.csv", media_type="text/csv")
+    return FileResponse(path=OUTPUT_CSV_PATH, filename="output.csv", media_type="text/csv")
 
 
 if __name__ == "__main__":
-    host = os.getenv("HOST", "127.0.0.1")
+    host = os.getenv("HOST", "0.0.0.0")
     port = int(os.getenv("PORT", 8000))
     app_run(app, host=host, port=port)
