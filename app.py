@@ -1,6 +1,7 @@
 import sys
 import os
 import pandas as pd
+from dotenv import load_dotenv
 
 from fastapi import FastAPI, File, UploadFile, Request, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,9 +15,11 @@ from networksecurity.utils.main_utils.utils import load_object
 from networksecurity.utils.ml_utils.model.estimator import NetworkModel
 from feature_extractor import extract_features_from_url, FEATURE_COLUMNS
 
+load_dotenv()
+
 app = FastAPI(
     title="Network Security — Phishing Detection",
-    description="Real-time URL phishing analysis and batch CSV prediction API.",
+    description="Real-time URL phishing analysis and batch CSV prediction API (Local Mode).",
     version="1.0.0",
 )
 
@@ -31,7 +34,6 @@ app.add_middleware(
 templates = Jinja2Templates(directory="./templates")
 
 MODEL_CACHE = {"network_model": None}
-OUTPUT_CSV_PATH = "/tmp/output.csv"
 
 FEATURE_LABELS = {
     "having_IP_Address": "IP Address in URL",
@@ -78,7 +80,7 @@ def get_network_model() -> NetworkModel:
 @app.get("/health", tags=["system"])
 async def health_check():
     model_ready = os.path.exists("final_model/model.pkl") and os.path.exists("final_model/preprocessor.pkl")
-    return {"status": "ok", "mode": "production", "model_ready": model_ready}
+    return {"status": "ok", "mode": "local", "model_ready": model_ready}
 
 
 @app.get("/", tags=["website"])
@@ -89,7 +91,7 @@ async def index(request: Request):
 @app.get("/train", tags=["pipeline"])
 async def train_route():
     return Response(
-        "Running in production mode using pre-trained artifacts in final_model/. "
+        "Running in local mode using pre-trained artifacts in final_model/. "
         "No MongoDB connection is required."
     )
 
@@ -143,20 +145,32 @@ async def predict_url(url: str = Form(...)):
             })
 
         trust_score = legit_prob if legit_prob is not None else round((safe_count / len(FEATURE_COLUMNS)) * 100, 1)
-        is_genuine = y_pred == 1
-        verdict = "Genuine / Legitimate Website" if is_genuine else "Phishing / Suspicious Website"
-        summary = (
-            f"This website passed {safe_count} out of {len(FEATURE_COLUMNS)} security checks "
-            f"with only {risk_count} risk flag(s). It appears safe to visit."
-            if is_genuine
-            else f"Caution: This website triggered {risk_count} risk flag(s) across {len(FEATURE_COLUMNS)} checks. "
-                 f"Avoid entering passwords, OTPs, or payment details."
-        )
+        has_risk_signal = any(s.get("status") == "risk" for s in signals)
+
+        if has_risk_signal and y_pred == 1:
+            is_genuine = False
+            trust_score = min(trust_score, 35.0)
+            verdict = "Suspicious / Potential Phishing Website"
+            summary = (
+                "Caution: Although the page structure looks clean, our live security heuristics "
+                "flagged high-risk indicators (such as suspicious domain keywords, failed DNS, or SSL issues). "
+                "Avoid entering sensitive details."
+            )
+        else:
+            is_genuine = y_pred == 1
+            verdict = "Genuine / Legitimate Website" if is_genuine else "Phishing / Suspicious Website"
+            summary = (
+                f"This website passed {safe_count} out of {len(FEATURE_COLUMNS)} security checks "
+                f"with only {risk_count} risk flag(s). It appears safe to visit."
+                if is_genuine
+                else f"Caution: This website triggered {risk_count} risk flag(s) across {len(FEATURE_COLUMNS)} checks. "
+                     f"Avoid entering passwords, OTPs, or payment details."
+            )
 
         return {
             "url": url.strip(),
             "domain": domain,
-            "prediction": y_pred,
+            "prediction": 1 if is_genuine else 0,
             "is_genuine": is_genuine,
             "verdict": verdict,
             "summary": summary,
@@ -196,7 +210,8 @@ async def predict_route(request: Request, file: UploadFile = File(...)):
         y_pred = network_model.predict(df[FEATURE_COLUMNS])
         df["predicted_column"] = y_pred
 
-        df.to_csv(OUTPUT_CSV_PATH, index=False)
+        os.makedirs("prediction_output", exist_ok=True)
+        df.to_csv("prediction_output/output.csv", index=False)
 
         total_rows = len(df)
         phishing_count = int((df["predicted_column"] == 0).sum())
@@ -221,9 +236,10 @@ async def predict_route(request: Request, file: UploadFile = File(...)):
 
 @app.get("/download", tags=["prediction"])
 async def download_output():
-    if not os.path.exists(OUTPUT_CSV_PATH):
+    path = "prediction_output/output.csv"
+    if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="No prediction output found yet. Run a batch prediction first.")
-    return FileResponse(path=OUTPUT_CSV_PATH, filename="output.csv", media_type="text/csv")
+    return FileResponse(path=path, filename="output.csv", media_type="text/csv")
 
 
 if __name__ == "__main__":
